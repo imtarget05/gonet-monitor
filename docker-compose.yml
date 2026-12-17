@@ -1,0 +1,7 @@
+services:
+  gonet-monitor:
+    build: .
+    command: ["-tcp", "0.0.0.0:9000", "-udp", "0.0.0.0:9001", "-window", "10s", "-threshold", "100"]
+    ports:
+      - "9000:9000/tcp"
+      - "9001:9001/udp"
