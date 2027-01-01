@@ -69,6 +69,7 @@ func run() error {
 		}
 		metricsMux := http.NewServeMux()
 		metricsMux.Handle("GET /metrics", server.MetricsHandler())
+		metricsMux.HandleFunc("GET /healthz", healthHandler)
 		metricsServer = &http.Server{
 			Handler:           metricsMux,
 			ReadHeaderTimeout: time.Second,
@@ -110,6 +111,7 @@ func run() error {
 				return fmt.Errorf("write alert log: %w", err)
 			}
 		}
+
 		server.MarkProcessed()
 		return nil
 	}
@@ -151,5 +153,12 @@ func run() error {
 				return err
 			}
 		}
+
 	}
+}
+
+func healthHandler(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	fmt.Fprintln(w, `{"status":"ok"}`)
 }
