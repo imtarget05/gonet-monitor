@@ -19,7 +19,7 @@ def read_records(path):
     return [json.loads(line) for line in path.read_text().splitlines()]
 
 
-def run_session(binary, history, existing_count):
+def run_session(binary, history, existing_count, expect_alert):
     tcp_port, udp_port = free_port(socket.SOCK_STREAM), free_port(socket.SOCK_DGRAM)
     command = [binary, "-tcp", f"127.0.0.1:{tcp_port}",
                "-udp", f"127.0.0.1:{udp_port}", "-threshold", "2",
@@ -41,7 +41,8 @@ def run_session(binary, history, existing_count):
             while time.monotonic() < deadline:
                 try:
                     records = read_records(history)
-                    if len(records) >= existing_count + 3:
+                    expected_records = 3 if expect_alert else 2
+                    if len(records) >= existing_count + expected_records:
                         break
                 except (FileNotFoundError, json.JSONDecodeError):
                     pass
@@ -49,9 +50,9 @@ def run_session(binary, history, existing_count):
             else:
                 raise AssertionError("missing expected event/alert journal records")
             expected = records[existing_count:]
-            assert len(expected) == 3, expected
+            assert len(expected) == (3 if expect_alert else 2), expected
             assert {r["event"]["protocol"] for r in expected if r["type"] == "event"} == {"tcp", "udp"}
-            assert [r["alert"]["count"] for r in expected if r["type"] == "alert"] == [2]
+            assert [r["alert"]["count"] for r in expected if r["type"] == "alert"] == ([2] if expect_alert else [])
             proc.send_signal(signal.SIGTERM)
             stdout, stderr = proc.communicate(timeout=5)
             assert proc.returncode == 0, stderr.decode()
@@ -66,13 +67,13 @@ def main():
     binary = str(pathlib.Path(sys.argv[1]).resolve())
     with tempfile.TemporaryDirectory() as work:
         history = pathlib.Path(work) / "history.jsonl"
-        run_session(binary, history, 0)
+        run_session(binary, history, 0, True)
         first = read_records(history)
-        run_session(binary, history, 3)
+        run_session(binary, history, 3, False)
         final = read_records(history)
         assert final[:3] == first
-        assert len(final) == 6
-        print("PASS: both TCP/UDP events and alerts persisted, stdout matched, restart appended")
+        assert len(final) == 5
+        print("PASS: TCP/UDP events persisted, stdout matched, restart replayed alert state")
 
 
 if __name__ == "__main__":

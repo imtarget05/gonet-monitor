@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Verify exact checkout SHA
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          echo "verified_sha=$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+      - name: Test, race, vet, build
+        run: |
+          go test -count=1 ./...
+          go test -race -count=1 ./...
+          go vet ./...
+          go build -o /tmp/gonet-monitor ./cmd/gonet-monitor
+      - name: Restart and local load smoke
+        run: |
+          python3 scripts/smoke_history.py /tmp/gonet-monitor
+          python3 scripts/smoke_load.py /tmp/gonet-monitor

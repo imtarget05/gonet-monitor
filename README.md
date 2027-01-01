@@ -10,7 +10,13 @@ The current version ingests synthetic TCP/UDP traffic and optionally persists ev
 go run ./cmd/gonet-monitor -tcp 127.0.0.1:9000 -udp 127.0.0.1:9001 -window 10s -threshold 5 -history ./events.jsonl
 ```
 
-The process writes one JSON record per received event and an additional record when an alert fires. With `-history`, records are appended and synced before stdout; restart appends to the same file but does not restore the in-memory alert window. Stop it with Ctrl+C.
+The process writes one JSON record per received event and an additional record when an alert fires. With `-history`, records are appended and synced before stdout; restart appends to the same file and restores the rolling alert state from complete events in the configured window. Stop it with Ctrl+C.
+
+At startup, GoNet replays complete event records from the configured rolling
+window before accepting traffic, so an alert already reached before restart is
+not emitted again. A final unterminated JSONL line is ignored as an interrupted
+append. The replay is local process recovery, not a durable broker or exactly-
+once delivery guarantee.
 
 The event queue is bounded at 1,024 entries. If it is full, the newest event is dropped rather than allowing an unbounded number of blocked producers. TCP connections are capped at 128; excess connections are rejected. Counters are exposed at `http://127.0.0.1:9100/metrics` by default. Set `-metrics ""` to disable the endpoint. Keep a custom metrics address on a trusted interface.
 
@@ -42,8 +48,24 @@ process rather than silently reporting success. Keep the journal in a
 trusted private directory, allow only one writer, and monitor/rotate
 storage externally while stopped. It contains peer addresses, byte counts,
 timestamps and alerts (not packet payloads). A crash can leave a partial
-final record; rolling-alert state is not restored, and ingress events in
-memory at shutdown can be lost. This is not a durable message broker.
+final record; ingress events in memory at shutdown can be lost. This is not a
+durable message broker.
+
+The local health endpoint is `http://127.0.0.1:9100/healthz`; it requires the
+metrics listener and returns HTTP 200 while the process is running. Readiness
+for restart recovery should also check the journal file mode and the local
+metrics endpoint before sending traffic.
+
+For a restart drill:
+
+```sh
+go build -o /tmp/gonet-monitor ./cmd/gonet-monitor
+python3 scripts/smoke_history.py /tmp/gonet-monitor
+curl --fail http://127.0.0.1:9100/healthz
+```
+
+The smoke uses an isolated temporary journal and verifies append/stdout
+matching plus replay of alert state across a process restart.
 
 ## Run with Docker Compose
 
