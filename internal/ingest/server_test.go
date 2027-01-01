@@ -3,11 +3,54 @@ package ingest
 import (
 	"context"
 	"net"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
 	"gonet-monitor/internal/monitor"
 )
+
+func TestQueueDropsNewestEventWhenFull(t *testing.T) {
+	events := make(chan monitor.Event, 1)
+	server := &Server{events: events}
+	event := monitor.Event{Protocol: "udp", Bytes: 1, At: time.Now()}
+
+	server.enqueue(context.Background(), event)
+	server.enqueue(context.Background(), event)
+
+	stats := server.Stats()
+	if stats.Received != 2 || stats.Enqueued != 1 || stats.Dropped != 1 {
+		t.Fatalf("unexpected queue stats: %+v", stats)
+	}
+	if len(events) != 1 {
+		t.Fatalf("queued events = %d, want 1", len(events))
+	}
+}
+
+func TestMetricsExposeEventLossAndProcessingCounts(t *testing.T) {
+	server := &Server{events: make(chan monitor.Event, 1)}
+	server.received.Store(3)
+	server.enqueued.Store(2)
+	server.dropped.Store(1)
+	server.processed.Store(2)
+	server.rejected.Store(4)
+
+	response := httptest.NewRecorder()
+	server.MetricsHandler().ServeHTTP(response, httptest.NewRequest("GET", "/metrics", nil))
+
+	for _, metric := range []string{
+		"gonet_events_received_total 3",
+		"gonet_events_enqueued_total 2",
+		"gonet_events_dropped_total 1",
+		"gonet_events_processed_total 2",
+		"gonet_tcp_connections_rejected_total 4",
+	} {
+		if !strings.Contains(response.Body.String(), metric) {
+			t.Errorf("metrics response missing %q: %s", metric, response.Body.String())
+		}
+	}
+}
 
 func TestServerIngestsTCPAndUDPEvents(t *testing.T) {
 	events := make(chan monitor.Event, 8)

@@ -7,10 +7,12 @@ The current version ingests synthetic TCP/UDP traffic and optionally persists ev
 ## Run locally
 
 ```sh
-go run ./cmd/gonet-monitor -tcp 127.0.0.1:9000 -udp 127.0.0.1:9001 -window 10s -threshold 5
+go run ./cmd/gonet-monitor -tcp 127.0.0.1:9000 -udp 127.0.0.1:9001 -window 10s -threshold 5 -history ./events.jsonl
 ```
 
-The process writes one JSON record per received event and an additional record when an alert fires. Stop it with Ctrl+C.
+The process writes one JSON record per received event and an additional record when an alert fires. With `-history`, records are appended and synced before stdout; restart appends to the same file but does not restore the in-memory alert window. Stop it with Ctrl+C.
+
+The event queue is bounded at 1,024 entries. If it is full, the newest event is dropped rather than allowing an unbounded number of blocked producers. TCP connections are capped at 128; excess connections are rejected. Counters are exposed at `http://127.0.0.1:9100/metrics` by default. Set `-metrics ""` to disable the endpoint. Keep a custom metrics address on a trusted interface.
 
 Send a TCP event:
 
@@ -70,6 +72,7 @@ UDP clients -> UDP listener --/
 - A buffered channel decouples socket reads from rule evaluation and JSON output.
 - The monitor uses a mutex-protected rolling event window and emits once per threshold crossing.
 - Context cancellation closes listeners and active TCP connections.
+- Metrics distinguish received, enqueued, dropped, processed, active TCP connections, and rejected connections. The counters are process-local.
 
 ## Next increments
 

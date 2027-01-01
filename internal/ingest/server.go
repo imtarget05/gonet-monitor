@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"gonet-monitor/internal/monitor"
@@ -15,12 +16,28 @@ type Server struct {
 	udpConn     *net.UDPConn
 	events      chan<- monitor.Event
 
-	mu      sync.Mutex
-	conns   map[net.Conn]struct{}
-	closed  bool
-	runOnce sync.Once
-	wg      sync.WaitGroup
-	close   sync.Once
+	mu        sync.Mutex
+	conns     map[net.Conn]struct{}
+	closed    bool
+	runOnce   sync.Once
+	wg        sync.WaitGroup
+	close     sync.Once
+	received  atomic.Uint64
+	enqueued  atomic.Uint64
+	dropped   atomic.Uint64
+	processed atomic.Uint64
+	rejected  atomic.Uint64
+}
+
+const maxTCPConnections = 128
+
+type Stats struct {
+	Received             uint64
+	Enqueued             uint64
+	Dropped              uint64
+	Processed            uint64
+	ActiveTCPConnections int
+	RejectedConnections  uint64
 }
 
 func Listen(tcpAddress, udpAddress string, events chan<- monitor.Event) (*Server, error) {
@@ -58,6 +75,24 @@ func (s *Server) TCPAddr() string {
 
 func (s *Server) UDPAddr() string {
 	return s.udpConn.LocalAddr().String()
+}
+
+func (s *Server) Stats() Stats {
+	s.mu.Lock()
+	activeConnections := len(s.conns)
+	s.mu.Unlock()
+	return Stats{
+		Received:             s.received.Load(),
+		Enqueued:             s.enqueued.Load(),
+		Dropped:              s.dropped.Load(),
+		Processed:            s.processed.Load(),
+		ActiveTCPConnections: activeConnections,
+		RejectedConnections:  s.rejected.Load(),
+	}
+}
+
+func (s *Server) MarkProcessed() {
+	s.processed.Add(1)
 }
 
 func (s *Server) Run(ctx context.Context) error {
@@ -117,6 +152,12 @@ func (s *Server) acceptTCP(ctx context.Context) error {
 			conn.Close()
 			continue
 		}
+		if len(s.conns) >= maxTCPConnections {
+			s.rejected.Add(1)
+			s.mu.Unlock()
+			conn.Close()
+			continue
+		}
 		s.conns[conn] = struct{}{}
 		s.wg.Add(1)
 		s.mu.Unlock()
@@ -145,11 +186,7 @@ func (s *Server) readTCP(ctx context.Context, conn net.Conn) {
 				Bytes:      n,
 				At:         time.Now(),
 			}
-			select {
-			case s.events <- event:
-			case <-ctx.Done():
-				return
-			}
+			s.enqueue(ctx, event)
 		}
 		if err != nil {
 			return
@@ -173,11 +210,23 @@ func (s *Server) readUDP(ctx context.Context) error {
 			Bytes:      n,
 			At:         time.Now(),
 		}
-		select {
-		case s.events <- event:
-		case <-ctx.Done():
-			return nil
-		}
+		s.enqueue(ctx, event)
+	}
+}
+
+func (s *Server) enqueue(ctx context.Context, event monitor.Event) {
+	s.received.Add(1)
+	select {
+	case <-ctx.Done():
+		s.dropped.Add(1)
+		return
+	default:
+	}
+	select {
+	case s.events <- event:
+		s.enqueued.Add(1)
+	default:
+		s.dropped.Add(1)
 	}
 }
 
