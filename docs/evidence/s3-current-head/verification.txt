@@ -1,0 +1,20 @@
+repo=https://github.com/imtarget05/gonet-monitor
+branch=feat/durable-journal-recovery
+source_sha=adaec306d748a7b61f80cf58aa850226ca0591f1
+go=go version go1.27.4 darwin/arm64
+
+$ go test -count=1 ./...
+?   	gonet-monitor/cmd/gonet-monitor	[no test files]
+ok  	gonet-monitor/internal/ingest	0.862s
+ok  	gonet-monitor/internal/journal	0.410s
+ok  	gonet-monitor/internal/monitor	0.833s
+
+$ go test -race -count=1 ./...
+?   	gonet-monitor/cmd/gonet-monitor	[no test files]
+ok  	gonet-monitor/internal/ingest	1.447s
+ok  	gonet-monitor/internal/journal	1.450s
+ok  	gonet-monitor/internal/monitor	1.402s
+
+$ go vet ./...
+
+$ go build -o /tmp/gonet-s3-current-head ./cmd/gonet-monitor

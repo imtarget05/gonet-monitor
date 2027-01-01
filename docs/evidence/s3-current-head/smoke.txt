@@ -1,0 +1,7 @@
+source_sha=adaec306d748a7b61f80cf58aa850226ca0591f1
+
+$ python3 scripts/smoke_history.py /tmp/gonet-s3-current-head
+PASS: both TCP/UDP events and alerts persisted, stdout matched, restart appended
+
+$ python3 scripts/smoke_load.py /tmp/gonet-s3-current-head
+PASS: reconciled 10,000 uniquely size-coded local events (5,000 TCP frames + 5,000 UDP datagrams); journal matched all identities; counters={'gonet_events_received_total': 10000, 'gonet_events_enqueued_total': 10000, 'gonet_events_dropped_total': 0, 'gonet_events_processed_total': 10000, 'gonet_tcp_connections_rejected_total': 0, 'gonet_tcp_framing_errors_total': 0}
