@@ -37,6 +37,14 @@ func run() error {
 		return err
 	}
 
+	replayEvents, err := journal.ReadEvents(*history, time.Now().Add(-*window))
+	if err != nil {
+		return err
+	}
+	for _, event := range replayEvents {
+		engine.Record(event)
+	}
+
 	writer, err := journal.Open(*history, os.Stdout)
 	if err != nil {
 		return err

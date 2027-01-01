@@ -6,12 +6,54 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
+	"time"
+
+	"gonet-monitor/internal/monitor"
 )
 
 // Writer persists records before mirroring them to the requested output.
 type Writer struct {
 	file   *os.File
 	output io.Writer
+}
+
+// ReadEvents loads complete event records whose timestamps are not older than
+// since. A final unterminated line is ignored as a possible interrupted append.
+func ReadEvents(path string, since time.Time) ([]monitor.Event, error) {
+	if path == "" {
+		return nil, nil
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("open journal for replay: %w", err)
+	}
+
+	var events []monitor.Event
+	lines := strings.Split(string(data), "\n")
+	if len(lines) > 0 && lines[len(lines)-1] != "" {
+		lines = lines[:len(lines)-1]
+	}
+	for _, rawLine := range lines {
+		line := strings.TrimSpace(rawLine)
+		if line == "" {
+			continue
+		}
+		var record struct {
+			Type  string        `json:"type"`
+			Event monitor.Event `json:"event"`
+		}
+		if err := json.Unmarshal([]byte(line), &record); err != nil {
+			return nil, fmt.Errorf("decode journal record: %w", err)
+		}
+		if record.Type == "event" && !record.Event.At.Before(since) {
+			events = append(events, record.Event)
+		}
+	}
+	return events, nil
 }
 
 // Open opens an audit file in append mode. An empty path disables persistence.
