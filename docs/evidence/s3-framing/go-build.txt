@@ -1,0 +1,3 @@
+$ go build -o /tmp/gonet-monitor-s3-final-20270101 ./cmd/gonet-monitor
+
+EXIT_STATUS=0

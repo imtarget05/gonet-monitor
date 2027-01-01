@@ -2,13 +2,14 @@
 
 - Repository: https://github.com/imtarget05/gonet-monitor
 - Base SHA: `460b573ebc1ef813e941a5e0b8a9e2c6c85f717b`
-- Existing journal commit: `3bde335 Add durable local event and alert journal`
-- Feature branch / latest implementation commit: `feat/durable-journal-recovery` / `121fa88515f475a046ca44c747fa5fed1b272bc5`
-- Documentation: README, AGENTS.md, case study, interview guide, and this handoff are in a follow-up documentation checkpoint.
-- Changes: bounded queue/drop accounting, 128-connection cap, process-local metrics, graceful queue drain, updated run instructions.
-- Verification: Go unit tests, race detector, vet, and build passed; TCP/UDP journal restart smoke passed.
-- GitHub work: no open issues or pull requests observed; no PR created.
-- OSS / license: no new dependencies; no root `LICENSE` file was present in the checkout, so verify licensing before redistribution.
-- AI assistance: implementation and test edits were AI-assisted; owner review remains required.
-- Limits: no 10k-event benchmark or sequence-level reconciliation; UDP kernel loss is outside current counters; journal is not a durable queue and alert state is not restored.
-- Next action: add an opt-in local UDP stress fixture that verifies counter reconciliation and records host/kernel conditions before publishing any throughput or loss claim.
+- Branch: `feat/durable-journal-recovery`
+- Branch HEAD before the uncommitted S1 handoff: `b7169890983669fa31cceca7a48032e3e54e3b07`
+- S1 handoff was uncommitted: TCP framing/metrics/tests plus refreshed README/case study/interview/handoff and load script. S3 checked `git status`, base, and HEAD before reviewing; no worktree changes were reset or overwritten.
+- S3 reviewed and retained the diff; `scripts/smoke_load.py` now uses unique size identities and checks all process counters. Worktree includes the handoff plus raw verification output under `docs/evidence/s3-framing/`.
+- Verification: `go test -count=1 ./...`, `go test -race -count=1 ./...`, `go vet ./...`, `go build -o /tmp/gonet-monitor-s3-final-20270101 ./cmd/gonet-monitor`, `python3 scripts/smoke_history.py /tmp/gonet-monitor-s3-final-20270101`, and `python3 scripts/smoke_load.py /tmp/gonet-monitor-s3-final-20270101` all exited successfully. Raw outputs are under `docs/evidence/s3-framing/`.
+- Load evidence: exactly 10,000 paced localhost events (5,000 TCP, 5,000 UDP) with unique protocol/size identities; journal and received/enqueued/processed counters reconciled to 10,000; drops, rejections and framing errors were zero. A faster burst trial observed 5,998/6,000 at the processing checkpoint with no process drops, evidencing UDP loss before reception. Raw pass/fail logs are retained.
+- GitHub work: no PR created. Existing base branch was `main`; no issue/PR conflict was observed for this slice.
+- Dependencies and attribution: no dependency added. The checkout has no root `LICENSE`; verify redistribution rights before publication.
+- AI assistance: source, tests, and evidence were AI-assisted; owner review remains required.
+- Limitations: no sequence IDs are persisted, so the load fixture does not establish order or exactly-once semantics; UDP kernel loss is outside the process counters; the journal is not a durable queue.
+- Current owner action: review the integrated diff and commit locally after the evidence/docs update. No PR exists. Do not publish until license/provenance is resolved; the checkout has no root `LICENSE`.

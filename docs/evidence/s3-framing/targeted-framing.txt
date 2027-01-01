@@ -1,0 +1,13 @@
+$ go test -count=1 -v -run 'TestTCPFraming|TestServerIngestsTCPAndUDPEvents|TestQueueDropsNewestEventWhenFull' ./internal/ingest
+=== RUN   TestQueueDropsNewestEventWhenFull
+--- PASS: TestQueueDropsNewestEventWhenFull (0.00s)
+=== RUN   TestServerIngestsTCPAndUDPEvents
+--- PASS: TestServerIngestsTCPAndUDPEvents (0.00s)
+=== RUN   TestTCPFramingHandlesSplitAndMultipleFramesAndRejectsTruncation
+--- PASS: TestTCPFramingHandlesSplitAndMultipleFramesAndRejectsTruncation (0.00s)
+=== RUN   TestTCPFramingRejectsOversizeFrameAndContinues
+--- PASS: TestTCPFramingRejectsOversizeFrameAndContinues (0.00s)
+PASS
+ok  	gonet-monitor/internal/ingest	0.955s
+
+EXIT_STATUS=0

@@ -1,0 +1,10 @@
+Traceback (most recent call last):
+  File "/Users/mainguyenbinhtan/Downloads/Project/checkouts/gonet-monitor/scripts/smoke_load.py", line 152, in <module>
+    run(str(pathlib.Path(sys.argv[1]).resolve()))
+    ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mainguyenbinhtan/Downloads/Project/checkouts/gonet-monitor/scripts/smoke_load.py", line 85, in run
+    udp.sendto(b"u" * udp_size, ("127.0.0.1", udp_port))
+    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+OSError: [Errno 40] Message too long
+
+EXIT_STATUS=1

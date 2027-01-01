@@ -1,0 +1,11 @@
+Traceback (most recent call last):
+  File "/Users/mainguyenbinhtan/Downloads/Project/checkouts/gonet-monitor/scripts/smoke_load.py", line 149, in <module>
+    run(str(pathlib.Path(sys.argv[1]).resolve()))
+    ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mainguyenbinhtan/Downloads/Project/checkouts/gonet-monitor/scripts/smoke_load.py", line 95, in run
+    raise RuntimeError(
+        f"processing timed out at batch {batch}: {current}"
+    )
+RuntimeError: processing timed out at batch 29: {'gonet_events_received_total': 5998, 'gonet_events_enqueued_total': 5998, 'gonet_events_dropped_total': 0, 'gonet_events_processed_total': 5998, 'gonet_tcp_connections_active': 1, 'gonet_tcp_connections_rejected_total': 0, 'gonet_tcp_framing_errors_total': 0}
+
+EXIT_STATUS=1

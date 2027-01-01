@@ -1,0 +1,4 @@
+$ python3 scripts/smoke_history.py /tmp/gonet-monitor-s3-final-20270101
+PASS: both TCP/UDP events and alerts persisted, stdout matched, restart appended
+
+EXIT_STATUS=0

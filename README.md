@@ -58,9 +58,20 @@ TCP is exposed on port 9000 and UDP on port 9001. Use Ctrl+C to stop the service
 ```sh
 go test ./...
 go test -race ./...
+go vet ./...
 go build -o /tmp/gonet-monitor ./cmd/gonet-monitor
 python3 scripts/smoke_history.py /tmp/gonet-monitor
+python3 scripts/smoke_load.py /tmp/gonet-monitor
 ```
+
+The local load smoke sends 10,000 paced synthetic events (5,000 TCP frames and
+5,000 UDP datagrams). Unique frame/datagram lengths encode event identity
+within each protocol, and the fixture checks the journal against all 10,000
+identities plus received/enqueued/processed/drop/rejection/framing counters.
+This is a loss/reconciliation smoke, not a throughput benchmark or proof of
+sender ordering or non-local network delivery. An earlier larger UDP burst
+lost two datagrams before process reception; that failed run is retained in
+the evidence directory.
 
 ## Current design
 
@@ -76,7 +87,7 @@ UDP clients -> UDP listener --/        |
 - A buffered channel decouples socket reads from rule evaluation and JSON output.
 - The monitor uses a mutex-protected rolling event window and emits once per threshold crossing.
 - Context cancellation closes listeners and active TCP connections.
-- Metrics distinguish received, enqueued, dropped, processed, active TCP connections, and rejected connections. The counters are process-local.
+- Metrics distinguish received, enqueued, dropped, processed, active TCP connections, rejected connections, and TCP framing errors. The counters are process-local.
 
 ## Next increments
 

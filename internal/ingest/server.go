@@ -1,8 +1,10 @@
 package ingest
 
 import (
+	"bufio"
 	"context"
 	"errors"
+	"io"
 	"net"
 	"sync"
 	"sync/atomic"
@@ -16,20 +18,22 @@ type Server struct {
 	udpConn     *net.UDPConn
 	events      chan<- monitor.Event
 
-	mu        sync.Mutex
-	conns     map[net.Conn]struct{}
-	closed    bool
-	runOnce   sync.Once
-	wg        sync.WaitGroup
-	close     sync.Once
-	received  atomic.Uint64
-	enqueued  atomic.Uint64
-	dropped   atomic.Uint64
-	processed atomic.Uint64
-	rejected  atomic.Uint64
+	mu            sync.Mutex
+	conns         map[net.Conn]struct{}
+	closed        bool
+	runOnce       sync.Once
+	wg            sync.WaitGroup
+	close         sync.Once
+	received      atomic.Uint64
+	enqueued      atomic.Uint64
+	dropped       atomic.Uint64
+	processed     atomic.Uint64
+	rejected      atomic.Uint64
+	framingErrors atomic.Uint64
 }
 
 const maxTCPConnections = 128
+const maxTCPFrameSize = 32 * 1024
 
 type Stats struct {
 	Received             uint64
@@ -38,6 +42,7 @@ type Stats struct {
 	Processed            uint64
 	ActiveTCPConnections int
 	RejectedConnections  uint64
+	TCPFramingErrors     uint64
 }
 
 func Listen(tcpAddress, udpAddress string, events chan<- monitor.Event) (*Server, error) {
@@ -88,6 +93,7 @@ func (s *Server) Stats() Stats {
 		Processed:            s.processed.Load(),
 		ActiveTCPConnections: activeConnections,
 		RejectedConnections:  s.rejected.Load(),
+		TCPFramingErrors:     s.framingErrors.Load(),
 	}
 }
 
@@ -176,19 +182,41 @@ func (s *Server) acceptTCP(ctx context.Context) error {
 }
 
 func (s *Server) readTCP(ctx context.Context, conn net.Conn) {
-	buffer := make([]byte, 32*1024)
+	reader := bufio.NewReaderSize(conn, maxTCPFrameSize+1)
 	for {
-		n, err := conn.Read(buffer)
-		if n > 0 {
+		frame, err := reader.ReadSlice('\n')
+		switch {
+		case err == nil:
+			frameSize := len(frame) - 1
+			if frameSize > maxTCPFrameSize {
+				s.framingErrors.Add(1)
+				continue
+			}
 			event := monitor.Event{
 				Protocol:   "tcp",
 				RemoteAddr: conn.RemoteAddr().String(),
-				Bytes:      n,
+				Bytes:      frameSize,
 				At:         time.Now(),
 			}
 			s.enqueue(ctx, event)
-		}
-		if err != nil {
+		case errors.Is(err, bufio.ErrBufferFull):
+			s.framingErrors.Add(1)
+			for errors.Is(err, bufio.ErrBufferFull) {
+				_, err = reader.ReadSlice('\n')
+			}
+			if err == nil {
+				continue
+			}
+			if errors.Is(err, io.EOF) {
+				return
+			}
+			return
+		case errors.Is(err, io.EOF):
+			if len(frame) > 0 {
+				s.framingErrors.Add(1)
+			}
+			return
+		default:
 			return
 		}
 	}

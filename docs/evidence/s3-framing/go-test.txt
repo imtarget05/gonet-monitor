@@ -1,0 +1,7 @@
+$ go test -count=1 ./...
+?   	gonet-monitor/cmd/gonet-monitor	[no test files]
+ok  	gonet-monitor/internal/ingest	0.481s
+ok  	gonet-monitor/internal/journal	0.559s
+ok  	gonet-monitor/internal/monitor	0.511s
+
+EXIT_STATUS=0

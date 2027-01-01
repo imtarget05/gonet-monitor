@@ -1,0 +1,4 @@
+$ python3 scripts/smoke_load.py /tmp/gonet-monitor-s3-final-20270101
+PASS: reconciled 10,000 uniquely size-coded local events (5,000 TCP frames + 5,000 UDP datagrams); journal matched all identities; counters={'gonet_events_received_total': 10000, 'gonet_events_enqueued_total': 10000, 'gonet_events_dropped_total': 0, 'gonet_events_processed_total': 10000, 'gonet_tcp_connections_rejected_total': 0, 'gonet_tcp_framing_errors_total': 0}
+
+EXIT_STATUS=0

@@ -30,7 +30,7 @@ def run_session(binary, history, existing_count):
             while True:
                 try:
                     with socket.create_connection(("127.0.0.1", tcp_port), timeout=0.1) as client:
-                        client.sendall(b"tcp")
+                        client.sendall(b"tcp\n")
                     break
                 except OSError:
                     if proc.poll() is not None or time.monotonic() >= deadline:
