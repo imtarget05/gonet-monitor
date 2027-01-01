@@ -2,7 +2,7 @@
 
 GoNet Monitor is a local network-event ingestion demo written in Go. It accepts TCP byte streams and UDP datagrams, turns each read into an event, and emits a JSON alert when the configured event count is reached within a rolling time window.
 
-The current version is an MVP: it does not inspect arbitrary host traffic, persist history, expose a WebSocket dashboard, or claim benchmark results.
+The current version ingests synthetic TCP/UDP traffic and optionally persists events and alerts to an append-only local JSONL journal. It does not inspect arbitrary host traffic, expose a WebSocket dashboard, or claim benchmark results.
 
 ## Run locally
 
@@ -24,6 +24,22 @@ Send a UDP event:
 printf 'hello' | nc -u -w 1 127.0.0.1 9001
 ```
 
+## Optional local event history
+
+```sh
+go run ./cmd/gonet-monitor -tcp 127.0.0.1:9000 -udp 127.0.0.1:9001 -threshold 2 -history events.jsonl
+```
+
+The journal is created with mode 0600, rejects broader permissions on existing
+files, and appends each JSON record across process restarts. Each record is
+fsynced before it is printed to stdout; an append/sync error stops the
+process rather than silently reporting success. Keep the journal in a
+trusted private directory, allow only one writer, and monitor/rotate
+storage externally while stopped. It contains peer addresses, byte counts,
+timestamps and alerts (not packet payloads). A crash can leave a partial
+final record; rolling-alert state is not restored, and ingress events in
+memory at shutdown can be lost. This is not a durable message broker.
+
 ## Run with Docker Compose
 
 ```sh
@@ -37,6 +53,8 @@ TCP is exposed on port 9000 and UDP on port 9001. Use Ctrl+C to stop the service
 ```sh
 go test ./...
 go test -race ./...
+go build -o /tmp/gonet-monitor ./cmd/gonet-monitor
+python3 scripts/smoke_history.py /tmp/gonet-monitor
 ```
 
 ## Current design
@@ -56,6 +74,6 @@ UDP clients -> UDP listener --/
 ## Next increments
 
 1. Add a bounded queue policy and observable drop/backpressure metrics.
-2. Persist event history in PostgreSQL.
+2. Add retention, crash-recovery checks and a PostgreSQL query store.
 3. Stream events and alerts to a WebSocket dashboard.
 4. Add reproducible load benchmarks before publishing performance claims.
