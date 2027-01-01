@@ -6,7 +6,39 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
+
+func TestReadEventsRestartsWithinWindow(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "events.jsonl")
+	var output bytes.Buffer
+	w, err := Open(path, &output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	records := []map[string]any{
+		{"type": "event", "event": map[string]any{"protocol": "tcp", "remote_addr": "127.0.0.1:1", "bytes": 1, "at": now.Add(-2 * time.Minute)}},
+		{"type": "event", "event": map[string]any{"protocol": "udp", "remote_addr": "127.0.0.1:2", "bytes": 2, "at": now.Add(-10 * time.Second)}},
+		{"type": "alert", "alert": map[string]any{"count": 1}},
+	}
+	for _, record := range records {
+		if err := w.Write(record); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	events, err := ReadEvents(path, now.Add(-time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 1 || events[0].Bytes != 2 {
+		t.Fatalf("replay window mismatch: %+v", events)
+	}
+}
 
 func TestAppendAcrossRestartAndStdout(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "events.jsonl")
