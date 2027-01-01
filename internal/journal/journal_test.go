@@ -40,6 +40,22 @@ func TestReadEventsRestartsWithinWindow(t *testing.T) {
 	}
 }
 
+func TestReadEventsIgnoresInterruptedFinalRecord(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "events.jsonl")
+	complete := "{\"type\":\"event\",\"event\":{\"protocol\":\"tcp\",\"remote_addr\":\"127.0.0.1:1\",\"bytes\":1,\"at\":\"2027-01-01T00:00:00Z\"}}\n"
+	if err := os.WriteFile(path, []byte(complete+"{\"type\":\"event\""), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	events, err := ReadEvents(path, time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 1 {
+		t.Fatalf("expected complete record only: %+v", events)
+	}
+}
+
 func TestAppendAcrossRestartAndStdout(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "events.jsonl")
 	var output bytes.Buffer
