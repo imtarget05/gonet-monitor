@@ -5,8 +5,10 @@
 - Repository: `imtarget05/gonet-monitor`
 - Base: `main` at `460b573ebc1ef813e941a5e0b8a9e2c6c85f717b`
 - Feature branch: `feat/durable-journal-recovery`
-- Recorded branch HEAD before the current uncommitted framing checkpoint:
+- S1 handoff HEAD before S3 integration:
   `b7169890983669fa31cceca7a48032e3e54e3b07`
+- S3 implementation/evidence commit:
+  `456fe382ada41fc9cebbdd73cab1bc0a6503b441` (local only; not pushed)
 - Environment: local macOS; no external service or real network target.
 
 ## Commands and observed results
