@@ -1,6 +1,6 @@
 # GoNet Monitor
 
-GoNet Monitor is a local network-event ingestion demo written in Go. It accepts TCP byte streams and UDP datagrams, turns each read into an event, and emits a JSON alert when the configured event count is reached within a rolling time window.
+GoNet Monitor is a local network-event ingestion demo written in Go. It accepts newline-delimited TCP frames and UDP datagrams, turns each complete frame/datagram into an event, and emits a JSON alert when the configured event count is reached within a rolling time window.
 
 The current version ingests synthetic TCP/UDP traffic and optionally persists events and alerts to an append-only local JSONL journal. It does not inspect arbitrary host traffic, expose a WebSocket dashboard, or claim benchmark results.
 
@@ -17,7 +17,7 @@ The event queue is bounded at 1,024 entries. If it is full, the newest event is 
 Send a TCP event:
 
 ```sh
-printf 'hello' | nc 127.0.0.1 9000
+printf 'hello\n' | nc 127.0.0.1 9000
 ```
 
 Send a UDP event:
@@ -31,6 +31,9 @@ printf 'hello' | nc -u -w 1 127.0.0.1 9001
 ```sh
 go run ./cmd/gonet-monitor -tcp 127.0.0.1:9000 -udp 127.0.0.1:9001 -threshold 2 -history events.jsonl
 ```
+
+TCP frames are limited to 32 KiB before the newline delimiter. Oversized and
+truncated frames are discarded and counted by `gonet_tcp_framing_errors_total`.
 
 The journal is created with mode 0600, rejects broader permissions on existing
 files, and appends each JSON record across process restarts. Each record is
@@ -63,12 +66,13 @@ python3 scripts/smoke_history.py /tmp/gonet-monitor
 
 ```text
 TCP clients -> TCP listener --\
-                               -> buffered event channel -> rolling-window rules -> JSON stdout
-UDP clients -> UDP listener --/
+                               -> bounded queue -> rolling-window rules -> journal (optional) -> stdout
+UDP clients -> UDP listener --/        |
+                                 drop counter + process-local metrics
 ```
 
 - TCP and UDP listeners run concurrently.
-- Each TCP read and UDP datagram becomes a `monitor.Event`.
+- Each newline-delimited TCP frame and UDP datagram becomes a `monitor.Event`.
 - A buffered channel decouples socket reads from rule evaluation and JSON output.
 - The monitor uses a mutex-protected rolling event window and emits once per threshold crossing.
 - Context cancellation closes listeners and active TCP connections.
@@ -76,7 +80,9 @@ UDP clients -> UDP listener --/
 
 ## Next increments
 
-1. Add a bounded queue policy and observable drop/backpressure metrics.
-2. Add retention, crash-recovery checks and a PostgreSQL query store.
+1. Add retention and crash-recovery checks for partial final journal records.
+2. Add a query store only if the local JSONL history no longer fits the intended lab.
 3. Stream events and alerts to a WebSocket dashboard.
 4. Add reproducible load benchmarks before publishing performance claims.
+
+The measured behavior and limits are documented in [the case study](docs/CASE_STUDY.md), [interview notes](docs/INTERVIEW.md), and [handoff](docs/HANDOFF.md).
