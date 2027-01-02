@@ -1,0 +1,15 @@
+source_head=845881146c3a41376f7050ec31988ee31fb8db31
+worktree=uncommitted test-first reproduction before journal.Open repair
+$ go test -count=1 -v ./internal/journal -run '^TestOpenRepairsInterruptedFinalRecordBeforeAppending$'
+=== RUN   TestOpenRepairsInterruptedFinalRecordBeforeAppending
+    journal_test.go:86: replay after restart append: decode journal record: unexpected end of JSON input
+--- FAIL: TestOpenRepairsInterruptedFinalRecordBeforeAppending
+FAIL
+FAIL	gonet-monitor/internal/journal	0.399s
+FAIL
+exit_code=1
+
+The incomplete final record was ignored during replay but not truncated
+before appending, so the next complete JSONL record was concatenated to it
+and subsequent replay failed. The final test retains this scenario and also
+checks append order with out-of-order timestamps.

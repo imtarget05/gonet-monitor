@@ -56,6 +56,25 @@ func TestEngineIgnoresEventsOutsideTheRollingWindow(t *testing.T) {
 	}
 }
 
+func TestEngineMaintainsRollingWindowForOutOfOrderEvents(t *testing.T) {
+	engine := newEngine(t, time.Minute, 3)
+	now := time.Date(2026, time.December, 17, 0, 0, 0, 0, time.UTC)
+
+	for _, offset := range []time.Duration{30 * time.Second, 0, 70 * time.Second} {
+		if alert, ok := engine.Record(Event{At: now.Add(offset)}); ok {
+			t.Fatalf("unexpected alert after event at +%s: %+v", offset, alert)
+		}
+	}
+
+	alert, ok := engine.Record(Event{At: now.Add(71 * time.Second)})
+	if !ok {
+		t.Fatal("expected alert when three in-window events are present")
+	}
+	if alert.Count != 3 {
+		t.Fatalf("alert count=%d, want 3", alert.Count)
+	}
+}
+
 func TestEngineCanAlertAgainAfterWindowExpiresAtThresholdOne(t *testing.T) {
 	engine := newEngine(t, time.Minute, 1)
 	now := time.Date(2026, time.December, 17, 0, 0, 0, 0, time.UTC)

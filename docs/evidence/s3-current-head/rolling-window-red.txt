@@ -1,0 +1,13 @@
+source_head=845881146c3a41376f7050ec31988ee31fb8db31
+worktree=uncommitted out-of-order rolling-window regression before engine fix
+$ go test -count=1 -v ./internal/monitor -run '^TestEngineMaintainsRollingWindowForOutOfOrderEvents$'
+=== RUN   TestEngineMaintainsRollingWindowForOutOfOrderEvents
+    engine_test.go:65: unexpected alert after event at +1m10s: {Count:3 Threshold:3 Window:1m0s Triggered:2026-12-17 00:01:10 +0000 UTC}
+--- FAIL: TestEngineMaintainsRollingWindowForOutOfOrderEvents (0.00s)
+FAIL
+FAIL	gonet-monitor/internal/monitor	0.369s
+FAIL
+exit_code=1
+
+With arrival timestamps +30s, +0s, +70s and a 60s window, the old
+implementation retained the expired +0s event and falsely triggered at +70s.

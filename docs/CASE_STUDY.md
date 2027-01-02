@@ -61,9 +61,16 @@ recorded under `docs/evidence/s3-framing/` and summarized in [EVIDENCE.md](EVIDE
 - A bounded in-memory queue can still drop events under sustained overload.
 - The local smoke is not a throughput benchmark and does not model network
   loss, sender retries, or kernel UDP drops.
-- The JSONL journal is not a durable queue. In-memory events can be lost at
-  crash/shutdown, alert-window state is not restored, and a partial final
-  record is not repaired automatically.
+- The JSONL journal is not a durable queue. The rolling alert window is
+  reconstructed from complete recent event records on startup, but events
+  still in the bounded in-memory queue can be lost at crash.
+- An unterminated final record is discarded and truncated before the next
+  append. Malformed complete records stop startup rather than being skipped.
+- Journal replay preserves append order, not sender or event-time order.
+  Concurrent TCP/UDP arrival order is not a sequencing guarantee because
+  records have no sender sequence IDs. The alert engine sorts timestamps for
+  rolling-window evaluation; this does not prove sender order or exactly-once
+  processing.
 - Metrics reset on restart and do not provide cross-process aggregation.
 
 No upstream code or dependencies were added. The implementation and tests were

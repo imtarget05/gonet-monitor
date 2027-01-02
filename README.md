@@ -13,12 +13,19 @@ go run ./cmd/gonet-monitor -tcp 127.0.0.1:9000 -udp 127.0.0.1:9001 -window 10s -
 The process writes one JSON record per received event and an additional record when an alert fires. With `-history`, records are appended and synced before stdout; restart appends to the same file and restores the rolling alert state from complete events in the configured window. Stop it with Ctrl+C.
 
 At startup, GoNet replays complete event records from the configured rolling
-window before accepting traffic, so an alert already reached before restart is
-not emitted again. A final unterminated JSONL line is ignored as an interrupted
-append. The replay is local process recovery, not a durable broker or exactly-
-once delivery guarantee.
+window before accepting traffic, rebuilding alert state in journal append
+order. The local smoke verifies an already-triggered alert is not immediately
+emitted again for its ordered fixture. An unterminated final JSONL record is
+ignored during replay and truncated before the next append. This is local
+process recovery, not a durable broker or exactly-once delivery guarantee.
 
 The event queue is bounded at 1,024 entries. If it is full, the newest event is dropped rather than allowing an unbounded number of blocked producers. TCP connections are capped at 128; excess connections are rejected. Counters are exposed at `http://127.0.0.1:9100/metrics` by default. Set `-metrics ""` to disable the endpoint. Keep a custom metrics address on a trusted interface.
+
+The JSONL journal preserves the order in which the single consumer writes
+records; it does not guarantee sender order across concurrent TCP/UDP sources.
+No sequence ID is stored. The alert engine sorts event timestamps for rolling
+window evaluation, but this does not create a sender-order guarantee. See the
+[local recovery runbook](docs/RECOVERY.md) for restart steps and limits.
 
 Send a TCP event:
 
@@ -47,9 +54,10 @@ fsynced before it is printed to stdout; an append/sync error stops the
 process rather than silently reporting success. Keep the journal in a
 trusted private directory, allow only one writer, and monitor/rotate
 storage externally while stopped. It contains peer addresses, byte counts,
-timestamps and alerts (not packet payloads). A crash can leave a partial
-final record; ingress events in memory at shutdown can be lost. This is not a
-durable message broker.
+timestamps and alerts (not packet payloads). On restart, a partial final line
+is removed before appending, while malformed complete records fail startup.
+A crash can lose ingress events still in memory; the journal does not persist
+the queue and is not a durable message broker.
 
 The local health endpoint is `http://127.0.0.1:9100/healthz`; it requires the
 metrics listener and returns HTTP 200 while the process is running. Readiness
@@ -113,9 +121,17 @@ UDP clients -> UDP listener --/        |
 
 ## Next increments
 
-1. Add retention and crash-recovery checks for partial final journal records.
+1. Add explicit journal retention/rotation and disk-full recovery policy.
 2. Add a query store only if the local JSONL history no longer fits the intended lab.
 3. Stream events and alerts to a WebSocket dashboard.
 4. Add reproducible load benchmarks before publishing performance claims.
 
-The measured behavior and limits are documented in [the case study](docs/CASE_STUDY.md), [interview notes](docs/INTERVIEW.md), and [handoff](docs/HANDOFF.md).
+The measured behavior and limits are documented in [the case study](docs/CASE_STUDY.md), [interview notes](docs/INTERVIEW.md), [recovery runbook](docs/RECOVERY.md), and [handoff](docs/HANDOFF.md).
+
+## Attribution and license status
+
+The checkout has no root `LICENSE`, `NOTICE`, or authorship/ownership license
+statement. `ORIGINAL_CONTRIBUTIONS.md` records that the feature-branch source
+and tests were AI-assisted and still require repository-owner review. Do not
+infer redistribution rights or project ownership from the Git remote URL;
+confirm licensing and provenance with the repository owner before reuse.

@@ -2,6 +2,7 @@
 package journal
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -74,7 +75,7 @@ func Open(path string, output io.Writer) (*Writer, error) {
 	} else if !os.IsNotExist(err) {
 		return nil, fmt.Errorf("stat journal: %w", err)
 	}
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0600)
+	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|os.O_APPEND, 0600)
 	if err != nil {
 		return nil, fmt.Errorf("open journal: %w", err)
 	}
@@ -88,8 +89,72 @@ func Open(path string, output io.Writer) (*Writer, error) {
 		f.Close()
 		return nil, fmt.Errorf("journal is accessible by other users; require mode 0600 or stricter")
 	}
+	if err := repairInterruptedTail(f); err != nil {
+		f.Close()
+		return nil, fmt.Errorf("repair interrupted journal tail: %w", err)
+	}
 	w.file = f
 	return w, nil
+}
+
+// repairInterruptedTail removes an unterminated final record before append.
+func repairInterruptedTail(f *os.File) error {
+	info, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	size := info.Size()
+	if size == 0 {
+		return nil
+	}
+
+	var lastByte [1]byte
+	if _, err := f.Seek(size-1, io.SeekStart); err != nil {
+		return err
+	}
+	if _, err := io.ReadFull(f, lastByte[:]); err != nil {
+		return err
+	}
+	if lastByte[0] == '\n' {
+		_, err := f.Seek(0, io.SeekEnd)
+		return err
+	}
+
+	const chunkSize = 4096
+	buffer := make([]byte, chunkSize)
+	for end := size; end > 0; {
+		start := end - chunkSize
+		if start < 0 {
+			start = 0
+		}
+		length := int(end - start)
+		if _, err := f.Seek(start, io.SeekStart); err != nil {
+			return err
+		}
+		if _, err := io.ReadFull(f, buffer[:length]); err != nil {
+			return err
+		}
+		if newline := bytes.LastIndexByte(buffer[:length], '\n'); newline >= 0 {
+			if err := f.Truncate(start + int64(newline) + 1); err != nil {
+				return err
+			}
+			if err := f.Sync(); err != nil {
+				return err
+			}
+			_, err := f.Seek(0, io.SeekEnd)
+			return err
+		}
+		end = start
+	}
+
+	if err := f.Truncate(0); err != nil {
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		return err
+	}
+	_, err = f.Seek(0, io.SeekEnd)
+	return err
 }
 
 // Write marshals one JSON record and persists it before printing it.

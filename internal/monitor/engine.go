@@ -2,6 +2,7 @@ package monitor
 
 import (
 	"errors"
+	"sort"
 	"sync"
 	"time"
 )
@@ -26,6 +27,8 @@ type Engine struct {
 	threshold int
 	events    []time.Time
 	head      int
+	latest    time.Time // event-time watermark used to prune late arrivals
+	hasLatest bool
 	alerted   bool
 }
 
@@ -47,7 +50,11 @@ func (e *Engine) Record(event Event) (Alert, bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 
-	cutoff := event.At.Add(-e.window)
+	if !e.hasLatest || event.At.After(e.latest) {
+		e.latest = event.At
+		e.hasLatest = true
+	}
+	cutoff := e.latest.Add(-e.window)
 	for e.head < len(e.events) && !e.events[e.head].After(cutoff) {
 		e.head++
 	}
@@ -60,7 +67,20 @@ func (e *Engine) Record(event Event) (Alert, bool) {
 		e.head = 0
 	}
 
-	e.events = append(e.events, event.At)
+	if event.At.After(cutoff) {
+		active := len(e.events) - e.head
+		if active == 0 || !event.At.Before(e.events[len(e.events)-1]) {
+			e.events = append(e.events, event.At)
+		} else {
+			insertAt := e.head + sort.Search(active, func(i int) bool {
+				return e.events[e.head+i].After(event.At)
+			})
+			e.events = append(e.events, time.Time{})
+			copy(e.events[insertAt+1:], e.events[insertAt:])
+			e.events[insertAt] = event.At
+		}
+	}
+
 	count := len(e.events) - e.head
 	if count < e.threshold {
 		e.alerted = false

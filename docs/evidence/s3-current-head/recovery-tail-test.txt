@@ -1,0 +1,22 @@
+source_head=845881146c3a41376f7050ec31988ee31fb8db31
+worktree=uncommitted recovery-runbook follow-up
+$ go test -count=1 -v ./internal/journal
+=== RUN   TestReadEventsRestartsWithinWindow
+--- PASS: TestReadEventsRestartsWithinWindow (0.02s)
+=== RUN   TestReadEventsIgnoresInterruptedFinalRecord
+--- PASS: TestReadEventsIgnoresInterruptedFinalRecord (0.00s)
+=== RUN   TestOpenRepairsInterruptedFinalRecordBeforeAppending
+--- PASS: TestOpenRepairsInterruptedFinalRecordBeforeAppending (0.01s)
+=== RUN   TestAppendAcrossRestartAndStdout
+--- PASS: TestAppendAcrossRestartAndStdout (0.01s)
+=== RUN   TestDisabledJournal
+--- PASS: TestDisabledJournal (0.00s)
+=== RUN   TestRejectUnsafePermissions
+--- PASS: TestRejectUnsafePermissions (0.00s)
+=== RUN   TestClosedFileFailsBeforeOutput
+--- PASS: TestClosedFileFailsBeforeOutput (0.00s)
+=== RUN   TestRejectSymlink
+--- PASS: TestRejectSymlink (0.00s)
+PASS
+ok  	gonet-monitor/internal/journal	0.410s
+EXIT_STATUS=0

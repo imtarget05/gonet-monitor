@@ -14,13 +14,16 @@
    burst variant lost two datagrams before process reception, which the
    process-local counters cannot observe.
 4. **What does the journal guarantee?** Each successfully written record is
-   appended and synced before stdout. It does not persist the in-memory queue
-   or restore alert-window state.
+   appended and synced before stdout; replay rebuilds alert-window state from
+   complete recent event records. It does not persist the in-memory queue.
+   Partial trailing records are truncated before the next append.
 5. **How is restart tested?** `scripts/smoke_history.py` checks local TCP/UDP
    events, alert output, journal/stdout parity, and append behavior after a
    process restart.
 6. **What remains unproven?** Sustained overload behavior, kernel UDP drops,
-   exactly-once delivery, alert-state recovery, and production observability.
+   sender ordering, exactly-once delivery, and production observability.
+   An offline unit test covers rolling-window correctness for out-of-order
+   timestamps, not ordering under concurrent real senders.
 
 Run the local checks from the repository root: `go test ./...`,
 `go test -race ./...`, `go vet ./...`, `go build -o /tmp/gonet-monitor

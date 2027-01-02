@@ -42,11 +42,18 @@ senders. A high-burst trial missed two UDP datagrams before process reception:
 the process reported 5,998/6,000 received, no process drops, and timed out
 waiting for the final two. A larger-datagram trial also failed at the local
 socket boundary (`Message too long`). Both failed logs are preserved with the
-passing run. The JSONL journal does not persist the in-memory queue or restore
-alert state.
+passing run. The JSONL journal does not persist the in-memory queue. On
+restart, recent complete event records reconstruct the rolling alert window;
+a partial final record is truncated before new appends. This does not provide
+sender ordering or exactly-once delivery. The offline out-of-order timestamp
+regression verifies rolling-window calculation independently of append order.
+This is local unit-test evidence, not sender-order or exactly-once proof.
 
 Raw output files for targeted framing, unit suite, race suite, vet, build,
 journal restart, and load experiments are in `docs/evidence/s3-framing/`.
+These logs identify their own source SHA; the current recovery-tail and
+out-of-order regressions are separately recorded under
+`docs/evidence/s3-current-head/`.
 
 No upstream implementation or dependency was added. Changes were
 AI-assisted and require owner review. The repository checkout has no root

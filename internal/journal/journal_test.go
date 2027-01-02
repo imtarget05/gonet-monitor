@@ -56,6 +56,38 @@ func TestReadEventsIgnoresInterruptedFinalRecord(t *testing.T) {
 	}
 }
 
+func TestOpenRepairsInterruptedFinalRecordBeforeAppending(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "events.jsonl")
+	complete := "{\"type\":\"event\",\"event\":{\"protocol\":\"tcp\",\"remote_addr\":\"127.0.0.1:1\",\"bytes\":1,\"at\":\"2027-01-01T00:00:02Z\"}}\n"
+	if err := os.WriteFile(path, []byte(complete+"{\"type\":\"event\",\"event\":"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	var output bytes.Buffer
+	w, err := Open(path, &output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := map[string]any{
+		"type":  "event",
+		"event": map[string]any{"protocol": "udp", "remote_addr": "127.0.0.1:2", "bytes": 2, "at": "2027-01-01T00:00:01Z"},
+	}
+	if err := w.Write(next); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	events, err := ReadEvents(path, time.Time{})
+	if err != nil {
+		t.Fatalf("replay after restart append: %v", err)
+	}
+	if len(events) != 2 || events[0].Bytes != 1 || events[1].Bytes != 2 {
+		t.Fatalf("recovered events=%+v, want complete records in append order", events)
+	}
+}
+
 func TestAppendAcrossRestartAndStdout(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "events.jsonl")
 	var output bytes.Buffer
@@ -87,6 +119,7 @@ func TestAppendAcrossRestartAndStdout(t *testing.T) {
 		t.Fatalf("mode=%o", info.Mode().Perm())
 	}
 }
+
 func TestDisabledJournal(t *testing.T) {
 	var output bytes.Buffer
 	w, err := Open("", &output)
